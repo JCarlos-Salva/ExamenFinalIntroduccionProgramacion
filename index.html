@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WORLD TIME · Reloj mundial</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@300;500;700&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body data-view="home" data-dn="night" class="locked">
+
+  <!-- Fondo: gradiente de respaldo + dos videos (para fundir uno con otro) + capa oscura -->
+  <div id="bg" aria-hidden="true">
+    <div id="bg-fallback"></div>
+    <div id="bg-shade"></div>
+  </div>
+
+  <header class="top" inert>
+    <div class="brand">WORLD TIME</div>
+    <nav id="nav" aria-label="Secciones"></nav>
+    <div class="settings">
+      <button id="lv-chip" class="icon" type="button" title="Tu nivel: toca para ver tus misiones">🎖️ 1</button>
+      <div class="userchip" id="user-chip" hidden><span id="user-name"></span><button id="user-btn" class="icon"></button></div>
+      <button id="set-theme" class="icon" title="Modo claro / oscuro">◐</button>
+      <button id="set-h12" class="icon" title="Formato 12 / 24 horas">24h</button>
+      <button id="set-video" class="icon" title="Pausar o reanudar el movimiento del fondo (fotos y videos)">❚❚</button>
+      <button id="set-sound" class="icon" title="Sonido: activar o silenciar (música, alarmas)">🔊</button>
+      <button id="set-full" class="icon" title="Pantalla completa (no disponible en iPhone)">⛶</button>
+    </div>
+    <!-- Panel que se despliega al pulsar una sección (lo llena menu.js) -->
+    <div id="menu-panel" class="menu-panel" role="menu" hidden></div>
+  </header>
+
+  <main inert>
+    <!-- INICIO -->
+    <section id="view-home" class="view active">
+      <div class="hero" id="hero">
+        <!-- Escenario: video de la ciudad al centro, con la hora en el medio -->
+        <div class="stage" id="stage">
+          <div class="stage-fb" id="stage-fb"></div>
+          <div class="cine-l"></div>
+          <div class="cine-l"></div>
+          <video class="sv" muted loop playsinline autoplay></video>
+          <video class="sv" muted loop playsinline autoplay></video>
+          <div class="stage-shade"></div>
+          <div class="stage-tint"></div>
+          <div class="stage-warm"></div>
+          <div class="stage-fx"></div>
+          <div class="stage-wx"></div>
+          <div class="stage-cl"></div>
+          <div class="stage-flash"></div>
+          <svg class="arc" id="arc" aria-hidden="true"></svg>
+          <div class="orb day" id="orb" role="slider" tabindex="0" title="Arrastra el sol para cambiar la hora" aria-label="Mover el sol para cambiar la hora" aria-valuemin="0" aria-valuemax="1439"></div>
+          <svg class="analog" id="analog" viewBox="0 0 100 100" aria-hidden="true">
+            <circle class="face" cx="50" cy="50" r="47"/>
+            <g id="a-ticks"></g>
+            <line id="a-h" class="hand" x1="50" y1="50" x2="50" y2="29" stroke-width="3.5"/>
+            <line id="a-m" class="hand" x1="50" y1="50" x2="50" y2="16" stroke-width="2.5"/>
+            <line id="a-s" class="hand sec" x1="50" y1="57" x2="50" y2="11" stroke-width="1.2"/>
+            <circle class="hub" cx="50" cy="50" r="2.8"/>
+          </svg>
+          <div class="music">
+            <button id="mu-toggle" class="btn" title="Música de esta ciudad">♫ Música: no</button>
+            <input id="mu-vol" type="range" min="0" max="1" step="0.05" aria-label="Volumen de la música">
+          </div>
+          <p class="place"><span id="h-flag"></span> <span id="h-city"></span> · <span id="h-country"></span></p>
+          <div class="xbox xwrap"><pre id="h-time" class="xm"></pre></div>
+          <div class="stage-bot">
+            <p class="date" id="h-date"></p>
+            <div class="chips"><span id="h-tz"></span><span id="h-diff"></span><span id="h-dn"></span><span id="h-me"></span><span id="h-sim" hidden></span><span id="h-weather" hidden></span><span id="h-sun" hidden></span></div>
+            <div class="daybar" aria-hidden="true"><span id="sun">☀️</span></div>
+          </div>
+          <div class="ground"></div>
+          <div class="walker" id="walker" title="¡Haz clic en mí!">
+            <div class="bubble" id="bubble" hidden></div>
+            <div class="wbody" id="wbody"><div class="prop" id="prop"></div><pre class="xm" id="wsprite"></pre></div>
+          </div>
+        </div>
+        <p class="info" id="h-info"></p>
+        <div class="actions">
+          <button id="h-fav" class="btn">☆ Añadir a favoritas</button>
+          <button id="h-here" class="btn">📍 Mi zona horaria</button>
+          <button id="h-tour" class="btn">🌍 Vuelta al mundo</button>
+          <button id="sky-reset" class="btn" hidden>⏱ Volver a la hora real</button>
+        </div>
+        <p class="hint tip">Tip: arrastra el sol ☀️ para cambiar la hora · ← → cambian de ciudad · M activa la música · haz clic en el personaje 👆</p>
+      </div>
+      <section class="strip">
+        <h2>Otras ciudades · hora local</h2>
+        <div id="strip" class="stripgrid"></div>
+      </section>
+      <aside class="panel">
+        <h2>Favoritas</h2>
+        <div id="fav-list"></div>
+      </aside>
+    </section>
+
+    <!-- EXPLORAR -->
+    <section id="view-explore" class="view">
+      <h1>Explorar ciudades</h1>
+      <input id="search" class="field" type="search" placeholder="Buscar ciudad o país…" aria-label="Buscar ciudad">
+      <div id="city-grid" class="grid"></div>
+    </section>
+
+    <!-- MAPA -->
+    <section id="view-map" class="view">
+      <h1>Mapa mundial</h1>
+      <p class="hint">Toca un marcador para ver la hora y abrir esa ciudad. Ámbar = es de día, azul = es de noche. La sombra del mapa muestra dónde es de noche de verdad ahora mismo.</p>
+      <div id="map"></div>
+    </section>
+
+    <!-- CLIMA -->
+    <section id="view-weather" class="view">
+      <h1>Clima 🌦️</h1>
+      <div class="row">
+        <label>Lugar <select id="wx-place" class="field"></select></label>
+        <button id="wx-unit" class="btn" type="button" title="Cambiar entre °C y °F">°C → °F</button>
+        <button id="wx-refresh" class="btn" type="button">↻ Actualizar</button>
+      </div>
+      <p class="hint" id="wx-status"></p>
+      <div id="wx-main" hidden>
+        <div class="wx-scene" id="wx-scene" aria-hidden="true">
+          <div class="wx-stars"></div><div class="wx-sun"></div><div class="wx-moon"></div>
+          <div class="wx-cloud k1"></div><div class="wx-cloud k2"></div><div class="wx-cloud k3"></div>
+          <div class="wx-fog"></div><div class="wx-rain"></div><div class="wx-snow"></div><div class="wx-bolt"></div><div class="wx-flash"></div>
+        </div>
+        <div class="wx-info"><strong id="wx-temp"></strong><span id="wx-desc"></span><small id="wx-name"></small></div>
+        <ul id="wx-notes" class="tr-notes"></ul>
+        <div id="wx-tiles" class="grid tiles"></div>
+        <h2>Próximas 24 horas</h2>
+        <div class="panel wx-hours" id="wx-hours"></div>
+        <h2>Próximos 7 días</h2>
+        <div class="panel" id="wx-days"></div>
+        <p class="hint" id="wx-src"></p>
+      </div>
+    </section>
+
+    <!-- AMANECER Y ATARDECER -->
+    <section id="view-finder" class="view">
+      <h1>Amanecer y atardecer 🌅</h1>
+      <p class="hint">Descubre dónde está amaneciendo, atardeciendo, de día o de noche. Se calcula en tu navegador con la posición real del Sol (sin internet). Amaneciendo y atardeciendo significa que el Sol está entre 6° bajo y 6° sobre el horizonte. Las horas son aproximadas (±2–4 min).</p>
+      <div class="panel">
+        <label>Mirar el mundo <b id="fd-when">ahora mismo</b> <small id="fd-utc"></small>
+          <input id="fd-offset" type="range" min="0" max="24" step="1" value="0" aria-label="Horas hacia adelante">
+        </label>
+        <p><button id="fd-now" class="btn">Volver a ahora</button></p>
+      </div>
+      <div class="fd-sum" id="fd-sum"></div>
+      <div class="chipbar" id="fd-filters">
+        <button class="chipbtn on" data-f="all">Todas</button>
+        <button class="chipbtn" data-f="dawn">🌅 Amaneciendo</button>
+        <button class="chipbtn" data-f="day">☀️ De día</button>
+        <button class="chipbtn" data-f="dusk">🌇 Atardeciendo</button>
+        <button class="chipbtn" data-f="night">🌙 De noche</button>
+      </div>
+      <div id="fd-grid" class="grid fd"></div>
+      <p class="hint" id="fd-sunpos"></p>
+    </section>
+
+    <!-- MISIONES Y NIVEL -->
+    <section id="view-quests" class="view">
+      <h1>Misiones y nivel 🎖️</h1>
+      <div class="panel qs-head">
+        <div class="qs-lvl"><span id="qs-lvl-n">1</span><small>NIVEL</small></div>
+        <div class="qs-info"><h2 id="qs-title"></h2><div class="qbar"><i id="qs-xpbar"></i></div><small id="qs-xp"></small></div>
+      </div>
+      <h2>Misiones de hoy <small id="qs-reset" class="qs-sub"></small></h2>
+      <div id="qs-daily" class="qs-list"></div>
+      <h2>Retos de la semana <small id="qs-wreset" class="qs-sub"></small></h2>
+      <div id="qs-weekly" class="qs-list"></div>
+      <h2>Recompensas</h2>
+      <p class="hint">Se desbloquean al subir de nivel. Toca una para usarla: el color cambia a tu personaje caminante y el avatar aparece en tu perfil.</p>
+      <div class="panel">
+        <h3>Color del personaje</h3><div id="qs-skins" class="qs-rewards"></div>
+        <h3>Avatar del perfil</h3><div id="qs-avatars" class="qs-rewards"></div>
+      </div>
+      <h2>Cómo ganas XP</h2>
+      <div class="panel"><ul id="qs-how" class="tr-notes"></ul></div>
+      <h2>Últimos movimientos de XP</h2>
+      <div id="qs-log"></div>
+    </section>
+
+    <!-- MODO CONCENTRACIÓN -->
+    <section id="view-focus" class="view" data-phase="focus">
+      <h1>Modo concentración 🎯</h1>
+      <p class="hint">Técnica Pomodoro: trabaja en bloques de concentración y descansa entre ellos. Tus sesiones y tu racha quedan guardadas. Las duraciones por defecto (25 / 5 / 15 min) son las habituales de la técnica y puedes cambiarlas abajo.</p>
+      <div class="panel center focus-main">
+        <div class="fo-phases" id="fo-phases">
+          <button type="button" data-phase="focus"></button><button type="button" data-phase="short"></button><button type="button" data-phase="long"></button>
+        </div>
+        <div class="fo-ringwrap">
+          <svg viewBox="0 0 120 120" aria-hidden="true"><circle class="rb" cx="60" cy="60" r="52"/><circle class="rf" id="fo-ring" cx="60" cy="60" r="52"/></svg>
+          <div class="fo-time xwrap"><pre class="xm" id="fo-clock"></pre></div>
+        </div>
+        <input id="fo-label" class="field fo-label" type="text" maxlength="60" placeholder="¿En qué vas a trabajar? (opcional)" aria-label="Tarea">
+        <div class="row center">
+          <button id="fo-toggle" class="btn primary" type="button">▶ Iniciar</button>
+          <button id="fo-skip" class="btn" type="button" title="Saltar a la siguiente fase sin contar la sesión">⏭ Saltar</button>
+          <button id="fo-reset" class="btn" type="button">↺ Reiniciar</button>
+        </div>
+        <p id="fo-cycle" class="hint"></p>
+        <div class="fo-goal"><div class="qbar"><i id="fo-goal-bar"></i></div><small id="fo-goal-txt"></small></div>
+      </div>
+      <div class="panel">
+        <h2>Sonido ambiental</h2>
+        <div class="row">
+          <label>Sonido <select id="fo-sound" class="field"></select></label>
+          <label>Volumen <input id="fo-vol" type="range" min="0" max="1" step="0.05" aria-label="Volumen del sonido ambiental"></label>
+          <button id="fo-preview" class="btn" type="button">🎧 Escuchar sonido</button>
+        </div>
+        <label class="fo-check"><input id="fo-only" type="checkbox"> Que suene solo durante la concentración (se apaga en los descansos)</label>
+        <label class="fo-check"><input id="fo-auto" type="checkbox"> Iniciar la siguiente fase automáticamente</label>
+        <p class="hint">Los sonidos se generan en tu navegador (no son grabaciones). El botón 🔊/🔇 de arriba los silencia.</p>
+        <button id="fo-notif" class="btn" type="button">🔔 Activar avisos del navegador</button>
+      </div>
+      <details class="panel fo-settings">
+        <summary>⚙️ Ajustar duraciones y meta diaria</summary>
+        <div class="row">
+          <label>Concentración (min) <input id="fo-c-focus" class="field" type="number" min="1" max="120" inputmode="numeric"></label>
+          <label>Descanso corto (min) <input id="fo-c-short" class="field" type="number" min="1" max="60" inputmode="numeric"></label>
+          <label>Descanso largo (min) <input id="fo-c-long" class="field" type="number" min="1" max="90" inputmode="numeric"></label>
+          <label>Sesiones hasta el descanso largo <input id="fo-c-every" class="field" type="number" min="2" max="10" inputmode="numeric"></label>
+          <label>Meta diaria (sesiones) <input id="fo-c-goal" class="field" type="number" min="1" max="20" inputmode="numeric"></label>
+        </div>
+      </details>
+      <h2>Tus estadísticas de concentración</h2>
+      <div id="fo-tiles" class="grid tiles"></div>
+      <div class="panel" id="fo-chart"></div>
+      <h2>Últimas sesiones</h2>
+      <div id="fo-log"></div>
+    </section>
+
+    <!-- PLANIFICADOR DE VIAJE -->
+    <section id="view-trip" class="view">
+      <h1>Planificador de viaje ✈️</h1>
+      <p class="hint">Elige el origen, el destino, la salida y la duración: calcula la hora local de llegada con las zonas horarias y el horario de verano de esas fechas. La duración la escribes tú (la que te indique tu boleto o ruta); la app no la inventa.</p>
+      <div class="panel">
+        <div class="row">
+          <label>Origen <select id="tr-from" class="field"></select></label>
+          <button id="tr-swap" class="btn" type="button" title="Intercambiar origen y destino" aria-label="Intercambiar origen y destino">⇄</button>
+          <label>Destino <select id="tr-to" class="field"></select></label>
+        </div>
+        <div class="row">
+          <label>Fecha de salida <input id="tr-date" type="date" class="field"></label>
+          <label>Hora de salida (del origen) <input id="tr-time" type="time" class="field"></label>
+          <label>Duración · horas <input id="tr-h" type="number" min="0" max="99" inputmode="numeric" placeholder="h" class="field"></label>
+          <label>Duración · minutos <input id="tr-m" type="number" min="0" max="59" inputmode="numeric" placeholder="min" class="field"></label>
+        </div>
+      </div>
+      <div id="tr-out" class="panel"></div>
+      <div class="row">
+        <button id="tr-save" class="btn primary" type="button" hidden>💾 Guardar viaje</button>
+        <button id="tr-copy" class="btn" type="button" hidden>📋 Copiar resumen</button>
+        <button id="tr-go" class="btn" type="button" hidden>🕒 Ver reloj del destino</button>
+      </div>
+      <h2>Mis viajes</h2>
+      <div id="tr-list"></div>
+    </section>
+
+    <!-- COMPARAR -->
+    <section id="view-compare" class="view">
+      <h1>Comparar horarios</h1>
+      <p class="hint">Elige ciudades y mira qué hora es en cada una cuando en Lima sea la hora que indiques.</p>
+      <div id="cmp-chips" class="chipbar"></div>
+      <div class="row">
+        <label>Hora en Lima <input id="cmp-time" class="field" type="time"></label>
+        <button id="cmp-now" class="btn">Usar la hora actual</button>
+      </div>
+      <div id="cmp-result" class="panel"></div>
+      <h2>Mejor hora para reunirse</h2>
+      <p class="hint">Verde = horario laboral (9–18 h) · gris = fuera de horario · oscuro = noche. Las columnas son horas de Lima; la columna con borde es la hora actual.</p>
+      <div id="cmp-plan" class="panel"></div>
+    </section>
+
+    <!-- ALARMAS -->
+    <section id="view-alarms" class="view">
+      <h1>Alarmas</h1>
+      <form id="al-form" class="row panel">
+        <label>Hora <input id="al-time" class="field" type="time" required></label>
+        <label>Ciudad <select id="al-city" class="field"></select></label>
+        <label>Nombre <input id="al-label" class="field" type="text" maxlength="30" placeholder="Opcional"></label>
+        <button class="btn primary" type="submit">Crear alarma</button>
+      </form>
+      <p class="hint">Las alarmas suenan solo mientras esta página esté abierta.</p>
+      <button id="al-test" class="btn" type="button">Probar sonido y animación</button>
+      <div id="al-list"></div>
+    </section>
+
+    <!-- CRONÓMETRO -->
+    <section id="view-stopwatch" class="view">
+      <h1>Cronómetro</h1>
+      <div class="panel center">
+        <div class="xbox xwrap"><pre class="xm" id="sw-display"></pre></div>
+        <div class="row center">
+          <button id="sw-toggle" class="btn primary">Iniciar</button>
+          <button id="sw-lap" class="btn" disabled>Vuelta</button>
+          <button id="sw-reset" class="btn">Reiniciar</button>
+        </div>
+        <ol id="sw-laps" class="laps"></ol>
+      </div>
+    </section>
+
+    <!-- TEMPORIZADOR -->
+    <section id="view-timer" class="view">
+      <h1>Temporizador</h1>
+      <div class="panel center">
+        <div class="row center">
+          <label>Horas <input id="t-h" class="field num" type="number" min="0" max="99" value="0"></label>
+          <label>Minutos <input id="t-m" class="field num" type="number" min="0" max="59" value="5"></label>
+          <label>Segundos <input id="t-s" class="field num" type="number" min="0" max="59" value="0"></label>
+        </div>
+        <div class="xbox xwrap"><pre class="xm" id="t-display"></pre></div>
+        <div class="row center">
+          <button id="t-toggle" class="btn primary">Iniciar</button>
+          <button id="t-reset" class="btn">Reiniciar</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- CUENTA REGRESIVA -->
+    <section id="view-countdown" class="view">
+      <h1>Cuenta regresiva</h1>
+      <form id="cd-form" class="row panel">
+        <label>Evento <input id="cd-name" class="field" type="text" maxlength="40" placeholder="Examen, viaje, cumpleaños…" required></label>
+        <label>Fecha y hora <input id="cd-date" class="field" type="datetime-local" required></label>
+        <button class="btn primary" type="submit">Añadir</button>
+        <button class="btn" type="button" id="cd-ny">Próximo Año Nuevo</button>
+      </form>
+      <div id="cd-list"></div>
+    </section>
+
+    <!-- DESAFÍO -->
+    <section id="view-quiz" class="view">
+      <h1>Desafío horario 🎮</h1>
+      <p class="hint">10 preguntas sobre husos horarios. Responde en menos de 5 segundos para ganar puntos extra y encadena aciertos para subir la racha.</p>
+      <div class="panel center">
+        <div class="qstats"><span>Ronda <b id="q-round">1</b>/10</span><span>Puntos <b id="q-score">0</b></span><span>Racha 🔥 <b id="q-streak">0</b></span><span>Récord <b id="q-best">0</b></span></div>
+        <div class="qbar"><i id="q-bar"></i></div>
+        <h2 id="q-text"></h2>
+        <div id="q-options" class="qopts"></div>
+        <p id="q-feedback" class="hint"></p>
+        <button id="q-next" class="btn primary" hidden>Siguiente</button>
+      </div>
+      <h2>🏆 Ranking mundial</h2>
+      <div class="panel" id="q-rank"><p class="empty">Inicia sesión para ver el ranking mundial.</p></div>
+    </section>
+
+    <!-- LOGROS -->
+    <section id="view-achievements" class="view">
+      <h1>Logros 🏅</h1>
+      <p class="hint" id="ach-sum"></p>
+      <div id="ach-grid" class="grid badges"></div>
+      <p><button id="ach-reset" class="btn">Reiniciar logros</button></p>
+    </section>
+
+    <!-- PASAPORTE -->
+    <section id="view-passport" class="view">
+      <h1>Pasaporte mundial 🛂</h1>
+      <div class="panel pp-cover">
+        <div class="pp-meta">
+          <small>WORLD TIME · PASAPORTE DIGITAL</small>
+          <h2 id="pp-holder"></h2>
+          <p id="pp-title"></p>
+        </div>
+        <div class="pp-ringwrap">
+          <svg viewBox="0 0 120 120" aria-hidden="true"><circle class="rb" cx="60" cy="60" r="52"/><circle class="rf" id="pp-ring" cx="60" cy="60" r="52"/></svg>
+          <div class="pp-pct"><strong id="pp-pct">0 %</strong><small id="pp-count">0/195</small></div>
+        </div>
+      </div>
+      <div id="pp-tiles" class="grid tiles"></div>
+      <h2>Exploración por continente</h2>
+      <div class="panel" id="pp-cont"></div>
+      <h2>Países</h2>
+      <p class="hint">Cada país que abres con <b>Explorar</b> o <b>Ver reloj</b> recibe un sello. Los 11 países con ciudad propia muestran esa ciudad; el resto muestra su capital.</p>
+      <div class="row pp-filters">
+        <label>Buscar <input id="pp-search" class="field" type="search" placeholder="País o capital…"></label>
+        <label>Estado <select id="pp-status" class="field"><option value="all">Todos</option><option value="done">Explorados</option><option value="todo">Sin explorar</option></select></label>
+        <label>Continente <select id="pp-cont-filter" class="field"><option value="all">Todos</option></select></label>
+      </div>
+      <div id="pp-grid" class="grid pp-grid"></div>
+    </section>
+
+    <!-- PERFIL -->
+    <section id="view-profile" class="view">
+      <h1>Mi perfil 👤</h1>
+      <div class="panel profile-head">
+        <div class="avatar" id="pf-avatar">?</div>
+        <div class="pf-info"><h2 id="pf-name"></h2><p class="hint" id="pf-sub"></p></div>
+        <div class="pf-me">
+          <small>📍 Tu zona horaria (detectada)</small>
+          <strong id="pf-tz"></strong>
+          <div class="xwrap"><pre class="xm" id="pf-clock"></pre></div>
+        </div>
+      </div>
+      <div id="pf-tiles" class="grid tiles"></div>
+      <h2>Tus últimos puntajes</h2>
+      <div class="panel" id="pf-chart"></div>
+      <h2>Ciudades que has visitado</h2>
+      <div class="panel" id="pf-cities"></div>
+    </section>
+  </main>
+
+  <!-- Acceso: inicio de sesión / registro (PHP + MySQL) -->
+  <div id="auth" class="auth">
+    <!-- Lado izquierdo: fotos de los países que cambian solas (clic en una bandera para ir a esa ciudad) -->
+    <div class="auth-photos">
+      <div class="auth-slide"></div>
+      <div class="auth-slide"></div>
+      <div class="auth-caption">
+        <!-- Hora del país que se está viendo, con X como en el resto de la web -->
+        <div class="xwrap auth-clock" aria-hidden="true"><pre class="xm" id="auth-clock"></pre></div>
+        <h2 id="auth-cap"></h2><p id="auth-cap-info"></p></div>
+      <div class="auth-thumbs" id="auth-thumbs"></div>
+    </div>
+    <!-- Lado derecho: formulario -->
+    <div class="auth-panel">
+    <div class="auth-box">
+      <div class="auth-brand">WORLD TIME</div>
+      <p class="auth-sub" id="au-status">Comprobando sesión…</p>
+      <div id="au-forms" hidden>
+        <div class="auth-tabs" id="auth-tabs">
+          <button type="button" data-mode="login" class="on">Iniciar sesión</button>
+          <button type="button" data-mode="register">Crear cuenta</button>
+        </div>
+        <form id="au-form" novalidate>
+          <label id="au-name-l" hidden>Nombre <input id="au-name" class="field" type="text" maxlength="40" autocomplete="name"></label>
+          <label>Correo <input id="au-email" class="field" type="email" maxlength="120" autocomplete="email"></label>
+          <label>Contraseña <input id="au-pass" class="field" type="password" maxlength="72" autocomplete="current-password"></label>
+          <p class="auth-err" id="au-err" role="alert"></p>
+          <button id="au-submit" class="btn primary" type="submit">Ingresar</button>
+        </form>
+      </div>
+      <div class="auth-or"><span>o</span></div>
+      <button id="au-guest" class="btn" type="button">Entrar como invitado</button>
+      <p class="hint" id="au-note"></p>
+    </div>
+    </div>
+  </div>
+
+  <audio id="music" loop preload="none"></audio>
+
+  <!-- Pantalla de alarma: campana animada, ondas y botón para detener -->
+  <div id="ring" class="ring" hidden role="alertdialog" aria-labelledby="ring-title">
+    <div class="ring-box">
+      <div class="bellwrap"><i class="wave"></i><i class="wave"></i><i class="wave"></i><span class="bell" id="ring-icon">🔔</span></div>
+      <h2 id="ring-title">Alarma</h2>
+      <p id="ring-sub"></p>
+      <button id="ring-stop" class="btn primary">Detener</button>
+    </div>
+  </div>
+
+  <div id="toasts" aria-live="polite"></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="js/cities.js"></script>
+  <script src="js/countries.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/clock.js"></script>
+  <script src="js/xmatrix.js"></script>
+  <script src="js/tools.js"></script>
+  <script src="js/sound.js"></script>
+  <script src="js/cine.js"></script>
+  <script src="js/walker.js"></script>
+  <script src="js/planner.js"></script>
+  <script src="js/game.js"></script>
+  <script src="js/fx.js"></script>
+  <script src="js/sun.js"></script>
+  <script src="js/menu.js"></script>
+  <script src="js/finder.js"></script>
+  <script src="js/trip.js"></script>
+  <script src="js/ambient.js"></script>
+  <script src="js/focus.js"></script>
+  <script src="js/weather.js"></script>
+  <script src="js/achievements.js"></script>
+  <script src="js/profile.js"></script>
+  <script src="js/passport.js"></script>
+  <script src="js/quests.js"></script>
+  <script src="js/sky.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
